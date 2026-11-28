@@ -1,0 +1,17 @@
+{
+  "name": "novafaith",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Site NovaFaith : site statique + API serverless + PostgreSQL",
+  "scripts": {
+    "dev": "node dev-server.js",
+    "db:init": "node db/init.js",
+    "test:api": "node tests/api.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "pg": "^8.13.0"
+  }
+}

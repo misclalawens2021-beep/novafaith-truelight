@@ -14,6 +14,21 @@
         return Array.isArray(c) ? c : [];
     }, []);
     NF.saveCart = (cart, key) => safe(() => localStorage.setItem(key || NF.cartKey(), JSON.stringify(cart)));
+    // ---------- Dialogue avec le serveur (API + base PostgreSQL) ----------
+    // Le cookie de session est géré par le navigateur (HttpOnly) : le JavaScript ne le voit jamais.
+    // Résultat : { ok, status, data }. Lève une erreur seulement si le réseau est coupé.
+    NF.api = async (path, { method = 'GET', body } = {}) => {
+        const res = await fetch('/api' + path, {
+            method,
+            credentials: 'same-origin',
+            headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
+            body: body !== undefined ? JSON.stringify(body) : undefined
+        });
+        let data = null;
+        try { data = await res.json(); } catch {}
+        return { ok: res.ok, status: res.status, data };
+    };
+
     // À la connexion, le panier « invité » est ajouté à celui du compte
     NF.mergeGuestCart = email => {
         const guestKey = NF.cartKey('guest');
@@ -91,7 +106,7 @@
         'auth.btnLogin': ['LOG IN', 'SE CONNECTER', 'INICIAR SESIÓN', 'ANMELDEN'],
         'auth.btnCreate': ['CREATE ACCOUNT', 'CRÉER LE COMPTE', 'CREAR CUENTA', 'KONTO ERSTELLEN'],
         'auth.btnLogout': ['LOG OUT', 'SE DÉCONNECTER', 'CERRAR SESIÓN', 'ABMELDEN'],
-        'auth.demo': ['Demo: accounts are stored in this browser only. Passwords are never saved in clear text.', 'Démo : les comptes sont stockés uniquement dans ce navigateur. Les mots de passe ne sont jamais enregistrés en clair.', 'Demo: las cuentas se guardan solo en este navegador. Las contraseñas nunca se guardan en texto claro.', 'Demo: Konten werden nur in diesem Browser gespeichert. Passwörter werden nie im Klartext gespeichert.'],
+        'auth.demo': ['Your password is protected and never saved in clear text.', 'Ton mot de passe est protégé et n\'est jamais enregistré en clair.', 'Tu contraseña está protegida y nunca se guarda en texto claro.', 'Dein Passwort ist geschützt und wird nie im Klartext gespeichert.'],
         'auth.welcome': ['Welcome, {name}!', 'Bienvenue, {name} !', '¡Bienvenido, {name}!', 'Willkommen, {name}!'],
         'auth.or': ['or', 'ou', 'o', 'oder'],
         'auth.google': ['Continue with Google', 'Continuer avec Google', 'Continuar con Google', 'Weiter mit Google'],
@@ -130,6 +145,10 @@
         'co.err.card': ['The card number is not valid.', "Le numéro de carte n'est pas valide.", 'El número de tarjeta no es válido.', 'Die Kartennummer ist ungültig.'],
         'co.err.exp': ['The expiry date is not valid.', "La date d'expiration n'est pas valide.", 'La fecha de caducidad no es válida.', 'Das Ablaufdatum ist ungültig.'],
         'co.err.cvc': ['The CVC is not valid.', "Le CVC n'est pas valide.", 'El CVC no es válido.', 'Der CVC ist ungültig.'],
+        'err.server': ['A server error occurred. Please try again in a moment.', 'Une erreur serveur est survenue. Réessaie dans un instant.', 'Se ha producido un error del servidor. Inténtalo de nuevo en un momento.', 'Es ist ein Serverfehler aufgetreten. Bitte versuche es gleich noch einmal.'],
+        'auth.err.rate': ['Too many attempts. Please wait a few minutes and try again.', 'Trop de tentatives. Patiente quelques minutes avant de réessayer.', 'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.', 'Zu viele Versuche. Bitte warte ein paar Minuten und versuche es erneut.'],
+        'co.err.items': ['Some items are no longer available or have changed. Please check your cart.', 'Certains articles ne sont plus disponibles ou ont changé. Vérifie ton panier.', 'Algunos artículos ya no están disponibles o han cambiado. Revisa tu carrito.', 'Einige Artikel sind nicht mehr verfügbar oder haben sich geändert. Bitte prüfe deinen Warenkorb.'],
+        'legal.db': ['Database (PostgreSQL):', 'Base de données (PostgreSQL) :', 'Base de datos (PostgreSQL):', 'Datenbank (PostgreSQL):'],
         'orders.empty': ["You haven't ordered anything yet.", "Tu n'as encore rien commandé.", 'Todavía no has pedido nada.', 'Du hast noch nichts bestellt.'],
         'orders.discover': ['Discover the collection', 'Découvrir la collection', 'Descubrir la colección', 'Kollektion entdecken'],
         'co.color': ['Color', 'Couleur', 'Color', 'Farbe'],
@@ -142,7 +161,7 @@
         'legal.edit.p': ['This website is a personal, non-commercial project. Publisher and publication director:', 'Ce site est un projet personnel à but non commercial. Éditeur et directeur de la publication :', 'Este sitio web es un proyecto personal sin fines comerciales. Editor y director de la publicación:', 'Diese Website ist ein privates, nicht kommerzielles Projekt. Herausgeber und inhaltlich verantwortlich:'],
         'legal.host.h': ['Hosting', 'Hébergement', 'Alojamiento', 'Hosting'],
         'legal.data.h': ['Personal data', 'Données personnelles', 'Datos personales', 'Personenbezogene Daten'],
-        'legal.data.p': ['Accounts, carts and orders are stored only in your own browser (localStorage): nothing is sent to our servers and no tracking cookies are used. Messages sent through the contact form are processed by Formspree solely to answer you. Google sign-in, if enabled, is handled by Google. Fonts and icons are loaded from Google Fonts and jsDelivr. You can ask for a message to be deleted at any time through the contact form.', 'Les comptes, paniers et commandes sont enregistrés uniquement dans votre navigateur (localStorage) : rien n\'est envoyé à nos serveurs et aucun cookie de suivi n\'est utilisé. Les messages envoyés via le formulaire de contact sont traités par Formspree, uniquement pour vous répondre. La connexion Google, si elle est activée, est gérée par Google. Les polices et icônes sont chargées depuis Google Fonts et jsDelivr. Vous pouvez demander la suppression d\'un message à tout moment via le formulaire de contact.', 'Las cuentas, los carritos y los pedidos se guardan solo en tu propio navegador (localStorage): no se envía nada a nuestros servidores y no se usan cookies de seguimiento. Los mensajes enviados por el formulario de contacto los trata Formspree únicamente para responderte. El inicio de sesión con Google, si está activado, lo gestiona Google. Las fuentes y los iconos se cargan desde Google Fonts y jsDelivr. Puedes pedir que se elimine un mensaje en cualquier momento mediante el formulario de contacto.', 'Konten, Warenkörbe und Bestellungen werden nur in deinem eigenen Browser (localStorage) gespeichert: Es wird nichts an unsere Server gesendet und es werden keine Tracking-Cookies verwendet. Nachrichten über das Kontaktformular werden von Formspree ausschließlich verarbeitet, um dir zu antworten. Die Anmeldung mit Google, falls aktiviert, wird von Google abgewickelt. Schriften und Icons werden von Google Fonts und jsDelivr geladen. Du kannst jederzeit über das Kontaktformular die Löschung einer Nachricht verlangen.'],
+        'legal.data.p': ['Your account (name, email and a password stored only as a secure hash) and your orders (with the delivery address you enter) are stored in a PostgreSQL database (see Hosting). Your cart stays in your browser (localStorage). A technical cookie keeps you logged in; no advertising or tracking cookie is used. Payment is a demonstration: card details are never sent or stored. Messages sent through the contact form are processed by Formspree solely to answer you. Google sign-in, if enabled, is handled by Google. Fonts and icons are loaded from Google Fonts and jsDelivr. You can ask to access, correct or delete your data at any time through the contact form.', 'Votre compte (nom, e-mail et mot de passe conservé uniquement sous forme d\'empreinte sécurisée) et vos commandes (avec l\'adresse de livraison saisie) sont enregistrés dans une base de données PostgreSQL (voir Hébergement). Votre panier reste dans votre navigateur (localStorage). Un cookie technique vous garde connecté ; aucun cookie publicitaire ni de suivi n\'est utilisé. Le paiement est une démonstration : les données de carte ne sont jamais envoyées ni enregistrées. Les messages envoyés via le formulaire de contact sont traités par Formspree, uniquement pour vous répondre. La connexion Google, si elle est activée, est gérée par Google. Les polices et icônes sont chargées depuis Google Fonts et jsDelivr. Vous pouvez demander à tout moment l\'accès, la correction ou la suppression de vos données via le formulaire de contact.', 'Tu cuenta (nombre, correo y una contraseña guardada solo como huella segura) y tus pedidos (con la dirección de entrega que indiques) se guardan en una base de datos PostgreSQL (consulta Alojamiento). Tu carrito permanece en tu navegador (localStorage). Una cookie técnica mantiene tu sesión iniciada; no se usan cookies publicitarias ni de seguimiento. El pago es una demostración: los datos de la tarjeta nunca se envían ni se guardan. Los mensajes enviados por el formulario de contacto los trata Formspree únicamente para responderte. El inicio de sesión con Google, si está activado, lo gestiona Google. Las fuentes y los iconos se cargan desde Google Fonts y jsDelivr. Puedes solicitar en cualquier momento el acceso, la corrección o la eliminación de tus datos mediante el formulario de contacto.', 'Dein Konto (Name, E-Mail und ein Passwort, das nur als sicherer Hash gespeichert wird) und deine Bestellungen (mit der angegebenen Lieferadresse) werden in einer PostgreSQL-Datenbank gespeichert (siehe Hosting). Dein Warenkorb bleibt in deinem Browser (localStorage). Ein technisches Cookie hält dich angemeldet; Werbe- oder Tracking-Cookies werden nicht verwendet. Die Zahlung ist eine Demonstration: Kartendaten werden nie gesendet oder gespeichert. Nachrichten über das Kontaktformular werden von Formspree ausschließlich verarbeitet, um dir zu antworten. Die Anmeldung mit Google, falls aktiviert, wird von Google abgewickelt. Schriften und Icons werden von Google Fonts und jsDelivr geladen. Du kannst jederzeit über das Kontaktformular Auskunft, Berichtigung oder Löschung deiner Daten verlangen.'],
         'legal.ip.h': ['Intellectual property', 'Propriété intellectuelle', 'Propiedad intelectual', 'Urheberrecht'],
         'legal.ip.p': ['The NovaFaith name, logo, images and texts belong to the publisher. Any reproduction without prior permission is prohibited.', 'Le nom NovaFaith, le logo, les images et les textes appartiennent à l\'éditeur. Toute reproduction sans autorisation préalable est interdite.', 'El nombre NovaFaith, el logotipo, las imágenes y los textos pertenecen al editor. Queda prohibida cualquier reproducción sin autorización previa.', 'Der Name NovaFaith, das Logo, die Bilder und die Texte gehören dem Herausgeber. Jede Vervielfältigung ohne vorherige Erlaubnis ist untersagt.'],
         'legal.contact.h': ['Contact', 'Contact', 'Contacto', 'Kontakt'],
@@ -205,7 +224,7 @@
         'auth.btnLogin': 'ចូលគណនី',
         'auth.btnCreate': 'បង្កើតគណនី',
         'auth.btnLogout': 'ចាកចេញ',
-        'auth.demo': 'ការបង្ហាញគំរូ៖ គណនីត្រូវបានរក្សាទុកតែក្នុងកម្មវិធីរុករកនេះប៉ុណ្ណោះ។ ពាក្យសម្ងាត់មិនដែលត្រូវបានរក្សាទុកជាអក្សរច្បាស់ឡើយ។',
+        'auth.demo': 'ពាក្យសម្ងាត់របស់អ្នកត្រូវបានការពារ ហើយមិនដែលត្រូវបានរក្សាទុកជាអក្សរច្បាស់ឡើយ។',
         'auth.welcome': 'សូមស្វាគមន៍ {name}!',
         'auth.or': 'ឬ',
         'auth.google': 'បន្តជាមួយ Google',
@@ -244,6 +263,10 @@
         'co.err.card': 'លេខកាតមិនត្រឹមត្រូវទេ។',
         'co.err.exp': 'កាលបរិច្ឆេទផុតកំណត់មិនត្រឹមត្រូវទេ។',
         'co.err.cvc': 'លេខ CVC មិនត្រឹមត្រូវទេ។',
+        'err.server': 'មានបញ្ហាម៉ាស៊ីនមេ។ សូមព្យាយាមម្តងទៀតបន្តិចទៀត។',
+        'auth.err.rate': 'ការព្យាយាមច្រើនពេក។ សូមរង់ចាំប៉ុន្មាននាទី រួចព្យាយាមម្តងទៀត។',
+        'co.err.items': 'ទំនិញមួយចំនួនលែងមាន ឬបានផ្លាស់ប្តូរ។ សូមពិនិត្យកន្ត្រករបស់អ្នក។',
+        'legal.db': 'មូលដ្ឋានទិន្នន័យ (PostgreSQL)៖',
         'orders.empty': 'អ្នកមិនទាន់បានបញ្ជាទិញអ្វីទេ។',
         'orders.discover': 'ស្វែងរកបណ្តុំ',
         'co.color': 'ពណ៌',
@@ -256,7 +279,7 @@
         'legal.edit.p': 'គេហទំព័រនេះជាគម្រោងផ្ទាល់ខ្លួនដែលមិនមែនសម្រាប់ពាណិជ្ជកម្ម។ អ្នកបោះពុម្ពផ្សាយ និងអ្នកទទួលខុសត្រូវលើខ្លឹមសារ៖',
         'legal.host.h': 'ការបង្ហោះគេហទំព័រ',
         'legal.data.h': 'ទិន្នន័យផ្ទាល់ខ្លួន',
-        'legal.data.p': 'គណនី កន្ត្រក និងការបញ្ជាទិញត្រូវបានរក្សាទុកតែក្នុងកម្មវិធីរុករករបស់អ្នកប៉ុណ្ណោះ (localStorage)៖ គ្មានអ្វីត្រូវបានផ្ញើទៅម៉ាស៊ីនមេរបស់យើងទេ ហើយក៏គ្មានការប្រើខូគីតាមដានដែរ។ សារដែលផ្ញើតាមទម្រង់ទំនាក់ទំនងត្រូវបានដំណើរការដោយ Formspree សម្រាប់តែឆ្លើយតបអ្នកប៉ុណ្ណោះ។ ការចូលតាម Google ប្រសិនបើបើក ត្រូវបានគ្រប់គ្រងដោយ Google។ ពុម្ពអក្សរ និងរូបតំណាងត្រូវបានផ្ទុកពី Google Fonts និង jsDelivr។ អ្នកអាចស្នើសុំលុបសារណាមួយបានគ្រប់ពេលតាមទម្រង់ទំនាក់ទំនង។',
+        'legal.data.p': 'គណនីរបស់អ្នក (ឈ្មោះ អ៊ីមែល និងពាក្យសម្ងាត់ដែលរក្សាទុកតែជាអត្តសញ្ញាណសុវត្ថិភាព) និងការបញ្ជាទិញរបស់អ្នក (ជាមួយអាសយដ្ឋានដឹកជញ្ជូនដែលអ្នកបញ្ចូល) ត្រូវបានរក្សាទុកក្នុងមូលដ្ឋានទិន្នន័យ PostgreSQL (មើលផ្នែកការបង្ហោះ)។ កន្ត្រករបស់អ្នកនៅក្នុងកម្មវិធីរុករករបស់អ្នក (localStorage)។ ខូគីបច្ចេកទេសមួយរក្សាអ្នកឱ្យនៅតែចូលគណនី ហើយគ្មានខូគីផ្សាយពាណិជ្ជកម្ម ឬតាមដានទេ។ ការទូទាត់ជាការបង្ហាញគំរូ៖ ទិន្នន័យកាតមិនដែលត្រូវបានផ្ញើ ឬរក្សាទុកឡើយ។ សារដែលផ្ញើតាមទម្រង់ទំនាក់ទំនងត្រូវបានដំណើរការដោយ Formspree សម្រាប់តែឆ្លើយតបអ្នកប៉ុណ្ណោះ។ ការចូលតាម Google ប្រសិនបើបើក ត្រូវបានគ្រប់គ្រងដោយ Google។ ពុម្ពអក្សរ និងរូបតំណាងត្រូវបានផ្ទុកពី Google Fonts និង jsDelivr។ អ្នកអាចស្នើសុំមើល កែ ឬលុបទិន្នន័យរបស់អ្នកបានគ្រប់ពេលតាមទម្រង់ទំនាក់ទំនង។',
         'legal.ip.h': 'កម្មសិទ្ធិបញ្ញា',
         'legal.ip.p': 'ឈ្មោះ NovaFaith និមិត្តសញ្ញា រូបភាព និងអត្ថបទ ជាកម្មសិទ្ធិរបស់អ្នកបោះពុម្ពផ្សាយ។ ការចម្លងណាមួយដោយគ្មានការអនុញ្ញាតជាមុនត្រូវបានហាមឃាត់។',
         'legal.contact.h': 'ទំនាក់ទំនង',
@@ -297,6 +320,8 @@
         document.dispatchEvent(new CustomEvent('nf:lang'));
     }
 
+    NF.apply = apply;                      // re-traduit la page (utile après avoir ajouté du HTML)
+
     NF.setLang = l => {
         if (!LANGS.includes(l)) return;
         lang = l;
@@ -321,6 +346,20 @@
     });
     const ready = domReady.then(loadIncludes);
     NF.ready = fn => { ready.then(() => fn()); };
+
+    // Le serveur est le seul à savoir qui est vraiment connecté : on met à jour (ou on efface) l'affichage local.
+    // NF.sessionReady se résout une fois cette vérification faite ; l'événement « nf:session » prévient les pages.
+    NF.sessionReady = ready.then(async () => {
+        try {
+            const r = await NF.api('/auth/me');
+            if (r.ok && r.data && r.data.user) {
+                safe(() => localStorage.setItem('novafaith-session', JSON.stringify({ name: r.data.user.name, email: r.data.user.email })));
+            } else if (r.status === 401) {
+                safe(() => localStorage.removeItem('novafaith-session'));
+            }
+        } catch {}                          // serveur injoignable : on garde l'affichage actuel
+        document.dispatchEvent(new CustomEvent('nf:session'));
+    });
 
     NF.ready(() => {
         apply();

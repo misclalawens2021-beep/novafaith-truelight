@@ -1,34 +1,68 @@
 NF.ready(() => {
-    // 1. Couleurs + panier (un panier par compte)
+    // 1. Couleurs + panier (un panier par compte) + catalogue
     const cartBadge = document.getElementById('cart-count');
-    if (cartBadge) cartBadge.textContent = NF.readCart().reduce((n, i) => n + (i.qty || 0), 0);
+    const updateCartBadge = () => { if (cartBadge) cartBadge.textContent = NF.readCart().reduce((n, i) => n + (i.qty || 0), 0); };
+    updateCartBadge();
 
-    // Choisir une couleur change l'image de la carte
-    document.querySelectorAll('.product-card').forEach(card => {
-        const img = card.querySelector('.product-img-container img');
-        const swatches = card.querySelectorAll('.swatch');
-        swatches.forEach(sw => sw.addEventListener('click', () => {
-            swatches.forEach(s => { s.classList.toggle('active', s === sw); s.setAttribute('aria-checked', String(s === sw)); });
-            if (img && sw.dataset.img) img.src = sw.dataset.img;
-        }));
-    });
+    const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-    document.querySelectorAll('.add-to-cart').forEach(button => {
-        button.addEventListener('click', () => {
-            const { id, name, price } = button.dataset;
-            const card = button.closest('.product-card');
-            const sw = card && card.querySelector('.swatch.active');       // couleur choisie
-            const imgEl = card && card.querySelector('.product-img-container img');
-            const color = sw ? { color: sw.dataset.color, colorName: sw.dataset.name, hex: sw.dataset.hex } : {};
-            const img = (sw && sw.dataset.img) || (imgEl ? imgEl.getAttribute('src') : '');
-            const cart = NF.readCart();
-            const item = cart.find(i => i.id === id && (i.color || '') === (color.color || ''));
-            if (item) item.qty++;
-            else cart.push({ id, name, price: parseFloat(price), img, qty: 1, ...color });
-            NF.saveCart(cart);
-            NF.go('/assets/includes/detail.html');
+    // (Re)branche les pastilles de couleur et « ajouter au panier » des cartes produit contenues dans root
+    function bindProducts(root) {
+        // Choisir une couleur change l'image de la carte
+        root.querySelectorAll('.product-card').forEach(card => {
+            const img = card.querySelector('.product-img-container img');
+            const swatches = card.querySelectorAll('.swatch');
+            swatches.forEach(sw => sw.addEventListener('click', () => {
+                swatches.forEach(s => { s.classList.toggle('active', s === sw); s.setAttribute('aria-checked', String(s === sw)); });
+                if (img && sw.dataset.img) img.src = sw.dataset.img;
+            }));
         });
-    });
+
+        root.querySelectorAll('.add-to-cart').forEach(button => {
+            button.addEventListener('click', () => {
+                const { id, name, price } = button.dataset;
+                const card = button.closest('.product-card');
+                const sw = card && card.querySelector('.swatch.active');       // couleur choisie
+                const imgEl = card && card.querySelector('.product-img-container img');
+                const color = sw ? { color: sw.dataset.color, colorName: sw.dataset.name, hex: sw.dataset.hex } : {};
+                const img = (sw && sw.dataset.img) || (imgEl ? imgEl.getAttribute('src') : '');
+                const cart = NF.readCart();
+                const item = cart.find(i => i.id === id && (i.color || '') === (color.color || ''));
+                if (item) item.qty++;
+                else cart.push({ id, name, price: parseFloat(price), img, qty: 1, ...color });
+                NF.saveCart(cart);
+                NF.go('/assets/includes/detail.html');
+            });
+        });
+    }
+    bindProducts(document);
+
+    // Collection : le catalogue vient de la base de données (API). Si elle ne répond pas,
+    // on garde la grille écrite dans collection.html (plan B).
+    async function renderCatalog(grid) {
+        try {
+            const r = await NF.api('/products');
+            if (!r.ok || !r.data || !Array.isArray(r.data.products) || !r.data.products.length) return;
+            grid.innerHTML = r.data.products.map(p => `
+                <article class="product-card" data-id="${esc(p.id)}">
+                    <div class="product-img-container">
+                        <img src="${esc(p.image)}" alt="${esc(p.name)}">
+                    </div>
+                    <div class="product-info">
+                        <h4>${esc(p.name)}</h4>
+                        <p class="product-price">${Number(p.price).toFixed(2)} €</p>
+                        <div class="swatches" role="radiogroup" aria-label="Color">
+                            ${(p.colors || []).map((c, k) => `<button type="button" class="swatch${k === 0 ? ' active' : ''}" role="radio" aria-checked="${k === 0}" data-color="${esc(c.id)}" data-name="${esc(c.name)}" data-hex="${esc(c.hex)}" data-img="${esc(c.img)}"${NF.t('color.' + c.id) !== 'color.' + c.id ? ` data-i18n-title="color.${esc(c.id)}"` : ''} title="${esc(NF.colorName(c.id, c.name))}" style="--c:${esc(c.hex)}"></button>`).join('')}
+                        </div>
+                        <button class="lm add-to-cart" data-id="${esc(p.id)}" data-name="${esc(p.name)}" data-price="${Number(p.price).toFixed(2)}"><i class="bi bi-bag-plus"></i> <span data-i18n="coll.add">ADD TO CART</span></button>
+                    </div>
+                </article>`).join('');
+            NF.apply();
+            bindProducts(grid);
+        } catch {}
+    }
+    const productGrid = document.getElementById('product-grid');
+    if (productGrid) renderCatalog(productGrid);
 
     // 2. Menu hamburger (mobile)
     const hamburger = document.getElementById('hamburger');
@@ -203,13 +237,24 @@ NF.ready(() => {
         start();
     }
 
-    // 7. Compte : affiche le prénom dans la navbar si l'utilisateur est connecté
-    const accountLabel = document.getElementById('account-label');
-    const me = NF.session();
-    if (accountLabel && me && me.name) {
-        accountLabel.removeAttribute('data-i18n'); // le prénom ne se traduit pas
-        accountLabel.textContent = me.name.split(' ')[0];
+    // 7. Compte : prénom dans la navbar si connecté, « Log in » sinon.
+    //    Mis à jour quand le serveur confirme (ou non) la session, et après une déconnexion.
+    function refreshAccount() {
+        const label = document.getElementById('account-label');
+        const me = NF.session();
+        if (label) {
+            if (me && me.name) {
+                label.removeAttribute('data-i18n');                 // le prénom ne se traduit pas
+                label.textContent = me.name.split(' ')[0];
+            } else {
+                label.setAttribute('data-i18n', 'auth.login');
+                label.textContent = NF.t('auth.login');
+            }
+        }
+        updateCartBadge();                                          // le panier dépend du compte connecté
     }
+    refreshAccount();
+    document.addEventListener('nf:session', refreshAccount);
 
     // 8. Page courante : met en évidence son lien dans la navbar
     const here = location.pathname.replace(/\/$/, '/index.html');   // « / » = accueil

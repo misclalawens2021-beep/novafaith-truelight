@@ -5,9 +5,12 @@ NF.ready(() => {
         window.location.replace('/assets/includes/auth.html?next=detail.html');
         return;
     }
+    // Session expirée côté serveur : retour à la page de connexion
+    NF.sessionReady.then(() => { if (!NF.session()) window.location.replace('/assets/includes/auth.html?next=detail.html'); });
 
-    const FREE_SHIPPING_FROM = 100; // livraison offerte dès 100 €
-    const SHIPPING_FEE = 4.9;
+    // Valeurs par défaut : remplacées par celles du serveur (/api/products). Le serveur recalcule de toute façon le total.
+    let FREE_SHIPPING_FROM = 100;
+    let SHIPPING_FEE = 4.9;
 
     const $ = id => document.getElementById(id);
     const t = NF.t;
@@ -19,7 +22,7 @@ NF.ready(() => {
     let cart = NF.readCart(cartKey).filter(i => i && i.qty > 0 && isFinite(i.price));
     const save = () => NF.saveCart(cart, cartKey);
 
-    let catalog = {}; // id produit -> { colors: [{ id, name, hex, img }] }, lu dans collection.html
+    let catalog = {}; // id produit -> { name, price, img, colors: [{ id, name, hex, img }] }, lu dans la base (API)
 
     const totals = () => {
         const items = cart.reduce((s, i) => s + i.price * i.qty, 0);
@@ -70,8 +73,38 @@ NF.ready(() => {
             : t('co.freeFrom', { min: euro(FREE_SHIPPING_FROM), left: euro(FREE_SHIPPING_FROM - items) });
     }
 
-    // Nom, prix, couleurs et IMAGES viennent de collection.html : on les change là-bas, le panier suit
-    async function syncWithCollection() {
+    // Nom, prix, couleurs et images viennent de la base de données (API /api/products) : on les change là-bas, le panier suit.
+    function applyCatalog(cat) {
+        catalog = cat;
+        cart.forEach(item => {
+            const p = cat[item.id];
+            if (!p) return;
+            if (isFinite(p.price)) item.price = p.price;
+            item.name = p.name;
+            if (!item.color && p.colors.length) item.color = p.colors[0].id;   // ancien panier sans couleur
+            const c = p.colors.find(x => x.id === item.color);
+            if (c) { item.colorName = c.name; item.hex = c.hex; item.img = c.img || item.img; }
+            else if (p.img && !item.color) item.img = p.img;
+        });
+        save();
+        render();
+    }
+
+    async function syncWithCatalog() {
+        try {
+            const r = await NF.api('/products');
+            if (r.ok && r.data && Array.isArray(r.data.products)) {
+                const cat = {};
+                r.data.products.forEach(p => { cat[p.id] = { name: p.name, price: p.price, img: p.image, colors: p.colors || [] }; });
+                if (r.data.shipping) { FREE_SHIPPING_FROM = r.data.shipping.freeFrom; SHIPPING_FEE = r.data.shipping.fee; }
+                return applyCatalog(cat);
+            }
+        } catch {}
+        return syncWithCollectionHtml();      // API indisponible : ancien fonctionnement
+    }
+
+    // Plan B : lecture de collection.html
+    async function syncWithCollectionHtml() {
         try {
             const res = await fetch('/assets/includes/collection.html', { cache: 'no-cache' });
             if (!res.ok) return;
@@ -88,19 +121,7 @@ NF.ready(() => {
                     colors: [...card.querySelectorAll('.swatch')].map(s => ({ id: s.dataset.color, name: s.dataset.name, hex: s.dataset.hex, img: s.dataset.img }))
                 };
             });
-            catalog = cat;
-            cart.forEach(item => {
-                const p = cat[item.id];
-                if (!p) return;
-                if (isFinite(p.price)) item.price = p.price;
-                item.name = p.name;
-                if (!item.color && p.colors.length) item.color = p.colors[0].id;   // ancien panier sans couleur
-                const c = p.colors.find(x => x.id === item.color);
-                if (c) { item.colorName = c.name; item.hex = c.hex; item.img = c.img || item.img; }
-                else if (p.img && !item.color) item.img = p.img;
-            });
-            save();
-            render();
+            applyCatalog(cat);
         } catch {}
     }
 
@@ -178,37 +199,42 @@ NF.ready(() => {
     let errorKey = '';
     const showError = () => { $('co-error').textContent = errorKey ? t(errorKey) : ''; };
 
-    $('checkout-form').addEventListener('submit', e => {
+    $('checkout-form').addEventListener('submit', async e => {
         e.preventDefault();
         errorKey = validate();
         showError();
         if (errorKey) return;
 
-        // Simulation : aucune donnée de carte n'est envoyée ni conservée
+        // Les champs carte sont seulement vérifiés ici (paiement simulé) : ils ne sont JAMAIS envoyés au serveur.
+        // Le serveur reçoit uniquement id / couleur / quantité + l'adresse, et recalcule prix et total lui-même.
         const btn = $('place-order');
         btn.disabled = true;
         btn.textContent = t('co.processing');
-        setTimeout(() => {
-            const number = '#NF-' + Math.floor(100000 + Math.random() * 900000);
-            const { items, ship } = totals();
-            // Historique des commandes (affiché dans « My orders », filtré par e-mail)
-            try {
-                const prev = JSON.parse(localStorage.getItem('novafaith-orders'));
-                const orders = Array.isArray(prev) ? prev : [];
-                orders.push({
-                    number, email: session.email, date: new Date().toISOString(),
-                    items: cart.map(({ id, name, price, img, qty, color, colorName, hex }) => ({ id, name, price, img, qty, color, colorName, hex })),
-                    shipping: ship, total: items + ship
-                });
-                localStorage.setItem('novafaith-orders', JSON.stringify(orders));
-            } catch {}
-            $('order-number').textContent = number;
-            cart = [];
-            save();
-            $('checkout-layout').hidden = true;
-            $('confirmation').hidden = false;
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-        }, 1500);
+        const payload = {
+            items: cart.map(i => ({ id: i.id, color: i.color || null, qty: i.qty })),
+            shipping: {
+                fullname: $('fullname').value.trim(), email: $('co-email').value.trim(), address: $('address').value.trim(),
+                zip: $('zip').value.trim(), city: $('city').value.trim(), country: $('country').value.trim()
+            }
+        };
+        let r = null;
+        try { r = await NF.api('/orders', { method: 'POST', body: payload }); } catch {}
+        btn.disabled = false;
+        btn.textContent = t('co.place');
+
+        if (r && r.status === 401) { window.location.replace('/assets/includes/auth.html?next=detail.html'); return; }
+        if (!r || !r.ok) {
+            const code = r && r.data && r.data.error;
+            errorKey = code === 'invalid_items' ? 'co.err.items' : code === 'invalid_shipping' || code === 'invalid_email' ? 'err.fill' : 'err.server';
+            showError();
+            return;
+        }
+        $('order-number').textContent = r.data.order.number;
+        cart = [];
+        save();
+        $('checkout-layout').hidden = true;
+        $('confirmation').hidden = false;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
     });
 
     // Préremplit nom et e-mail avec le compte connecté
@@ -218,5 +244,5 @@ NF.ready(() => {
     document.addEventListener('nf:lang', () => { render(); showError(); });
 
     render();
-    syncWithCollection();
+    syncWithCatalog();
 });
