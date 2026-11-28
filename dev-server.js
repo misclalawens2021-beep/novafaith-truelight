@@ -53,5 +53,17 @@ server.on('error', err => {
         process.exit(1);
     }
 });
-server.on('listening', () => console.log(`NovaFaith : http://localhost:${port}`));
+server.on('listening', () => {
+    console.log(`NovaFaith : http://localhost:${port}`);
+    // Contrôle de la base dès le démarrage : on voit tout de suite si DATABASE_URL ou les tables posent problème
+    require('./lib/db').query('SELECT count(*) FROM products').then(
+        () => console.log('Base PostgreSQL : connectée ✔'),
+        err => {
+            const { explain } = require('./lib/diagnose');
+            console.log('\n⚠  Base PostgreSQL inaccessible : ' + (err.message || err.code));
+            const hint = explain(err);
+            if (hint) console.log('   → ' + hint);
+            console.log('   → Diagnostic détaillé : npm run db:check\n');
+        });
+});
 server.listen(port);

@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "node dev-server.js",
     "db:init": "node db/init.js",
-    "test:api": "node tests/api.test.js"
+    "test:api": "node tests/api.test.js",
+    "db:check": "node db/check.js"
   },
   "engines": {
     "node": ">=18"

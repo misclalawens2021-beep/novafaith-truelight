@@ -14,4 +14,10 @@ const { getPool } = require('../lib/db');
     const { rows } = await pool.query('SELECT (SELECT count(*) FROM products) AS produits, (SELECT count(*) FROM users) AS comptes, (SELECT count(*) FROM orders) AS commandes');
     console.log('Base prête :', rows[0]);
     await pool.end();
-})().catch(err => { console.error('Échec :', err.message); process.exit(1); });
+})().catch(err => {
+    console.error('\nÉchec : ' + (err.message || err.code));
+    const hint = require('../lib/diagnose').explain(err);
+    if (hint) console.error('→ ' + hint);
+    console.error('→ Diagnostic détaillé : npm run db:check\n');
+    process.exit(1);
+});

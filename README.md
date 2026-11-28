@@ -48,7 +48,8 @@ Ensuite, crée les tables et le catalogue :
 npm install
 cp .env.example .env        # puis remplis DATABASE_URL
 npm run db:init
-npm run dev                 # http://localhost:3000
+npm run db:check             # vérifie .env, la connexion et les tables
+npm run dev                 # http://localhost:3000 (ou le port suivant s'il est pris)
 npm run test:api            # (base de DÉVELOPPEMENT uniquement : crée des comptes de test)
 ```
 `python -m http.server` ne suffit plus : il ne sait pas exécuter l'API.
@@ -95,6 +96,18 @@ Limites connues : pas de « mot de passe oublié », pas de confirmation d'e-mai
 - `legal.html` : remplace `[FULL NAME]` et `[PROVIDER]` (hébergeur de la base) par tes informations.
 - Prévois une réponse aux demandes d'accès / suppression de données (formulaire de contact) : `DELETE FROM users WHERE email = '…'` supprime le compte et ses sessions ; les commandes sont conservées (obligations comptables) mais détachées du compte.
 - Une vraie boutique demande aussi CGV, droit de rétractation, etc. (voir mes conseils précédents).
+
+## Dépannage : « Une erreur serveur est survenue »
+
+Ce message du site cache la vraie cause (c'est voulu, pour ne rien montrer aux visiteurs). Pour la voir :
+
+1. Regarde le **terminal où tourne `npm run dev`** : au démarrage il affiche `Base PostgreSQL : connectée ✔` ou un avertissement ⚠ avec le conseil.
+2. Lance **`npm run db:check`** : il vérifie le fichier `.env`, l'adresse, la connexion et les tables, et explique quoi corriger.
+3. En local, l'onglet *Réseau* du navigateur montre aussi `detail` et `hint` dans la réponse de l'API (jamais en ligne).
+
+Causes fréquentes : `.env` absent ou mal nommé (`.env.txt`) · serveur pas relancé après modification de `.env` ·
+**caractère spécial dans le mot de passe non encodé** (`#` → `%23`, `@` → `%40`, `/` → `%2F`, `:` → `%3A`) ·
+tables pas créées (`npm run db:init`) · PostgreSQL local non démarré.
 
 ## 7. Prochaines étapes conseillées
 
