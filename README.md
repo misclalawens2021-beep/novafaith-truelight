@@ -109,6 +109,11 @@ Causes fréquentes : `.env` absent ou mal nommé (`.env.txt`) · serveur pas rel
 **caractère spécial dans le mot de passe non encodé** (`#` → `%23`, `@` → `%40`, `/` → `%2F`, `:` → `%3A`) ·
 tables pas créées (`npm run db:init`) · PostgreSQL local non démarré.
 
+**« self-signed certificate in certificate chain »** : ton ordinateur ne fait pas confiance au certificat de la base (antivirus qui analyse
+le HTTPS, proxy/VPN d'école ou d'entreprise, certificat Supabase). Dans `.env`, au choix :
+- `PGSSL_CA_FILE=C:\chemin\ca.pem` : le certificat racine de l'antivirus/proxy (ou de ta base) exporté en `.pem`. **Option propre** : la vérification reste active.
+- `PGSSL_REJECT_UNAUTHORIZED=false` : dépannage **local** uniquement (connexion chiffrée mais serveur non vérifié). Ne jamais le mettre sur Vercel.
+
 ## 7. Prochaines étapes conseillées
 
 1. **Vrai paiement** avec Stripe Checkout (ne jamais recevoir de numéros de carte sur ton serveur) : `status` passera de `placed` à `paid` via le webhook Stripe.
